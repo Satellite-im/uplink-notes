@@ -11,7 +11,15 @@
 ///
 /// A device that hears a version made from one it does not have (it was away while more were made than were kept for
 /// it, or it is new) asks for the note whole ([NoteMessage.ask]); the answer ([NoteMessage.whole]) is the note's
-/// words and the names of the versions behind them, which is what a merge needs to find where the two parted.
+/// words and the names of the versions behind them, which is what a merge needs to find where the two parted. So does
+/// one that hears a version made from another it does not know at all (a merge with a parent never heard of here): what
+/// the version holds is not known here until the whole says.
+///
+/// Where the two parted at a version this device knows only by name (its words were let go, [NoteHistory.wordsKept]),
+/// it does not merge: without the words both changed it cannot tell a line one took out from a line the other wrote.
+/// It sends its note whole to the other side, asking it to merge ([NoteWholeMessage.youMerge]), and takes that merge
+/// when it comes (it holds this device's version). The other merges even if it has not those words either, keeping
+/// every line of both, so the two never hand it back and forth.
 ///
 /// Nothing here sends, keeps or reads a clock: whoever holds a [NoteHistory] does (the app's note, lib/notes).
 library;
@@ -46,6 +54,7 @@ class NoteVersion {
     if (json is! Map) return null;
     final id = json['i'], parents = json['p'], depth = json['g'], at = json['at'], text = json['t'];
     if (id is! String || parents is! List || parents.any((p) => p is! String) || depth is! int || at is! int) return null;
+    if (depth < 0 || parents.contains(id)) return null;
     if (text != null && text is! String) return null;
     return NoteVersion(id: id, parents: parents.cast<String>(), depth: depth, at: at, text: text as String?);
   }
@@ -76,7 +85,7 @@ sealed class NoteMessage {
           final v = NoteVersion.fromJson(entry);
           if (v != null) known.add(v);
         }
-        return NoteWholeMessage(version, known);
+        return NoteWholeMessage(version, known, youMerge: json['n'] == true);
       case 'q':
         final head = json['h'];
         return NoteAskMessage(head is String ? head : null);
@@ -105,16 +114,22 @@ class NoteVersionMessage extends NoteMessage {
 }
 
 /// The note whole, as one device has it, with the versions behind it (their names and parents, no words).
+///
+/// [youMerge] (`'n': true`): sent by a device that could not merge with the one it is sent to, as it no longer has the
+/// words of the version where the two parted; the one that hears it merges, with what it has, and tells its merge.
+/// Absent, as from a device from before there was such a thing, a whole is only the note as the other has it.
 class NoteWholeMessage extends NoteMessage {
-  const NoteWholeMessage(this.version, this.behind);
+  const NoteWholeMessage(this.version, this.behind, {this.youMerge = false});
   final NoteVersion version;
   final List<NoteVersion> behind;
+  final bool youMerge;
 
   @override
   Map<String, Object?> toJson() => {
     'k': 'w',
     ...version.toJson(),
     'h': [for (final v in behind) (NoteVersion(id: v.id, parents: v.parents, depth: v.depth, at: v.at)).toJson()],
+    if (youMerge) 'n': true,
   };
 }
 
@@ -133,7 +148,9 @@ class NoteAskMessage extends NoteMessage {
 /// account, those away too (kept for them, as a save is), or [answer], for the devices there now alone: the note
 /// whole for one that asked, or this device's version for one that sent one this holds already. An answer is never
 /// kept: a device that comes later asks as it comes, and one kept each time an old version was heard again would
-/// fill what the account's devices keep for each other.
+/// fill what the account's devices keep for each other. The note whole for the other to merge
+/// ([NoteWholeMessage.youMerge]) is an answer too: it is for the device that sent what could not be merged, which is
+/// there now, and one away when it goes out asks as it comes back and is handed the merge again.
 class NoteHeard {
   const NoteHeard({this.text, this.tell, this.answer, this.ask = false});
   final String? text;
@@ -192,22 +209,33 @@ class NoteHistory {
     return NoteVersionMessage(version, was == null ? const [] : lineChanges(was.text ?? '', text));
   }
 
-  /// What another device said.
+  /// What another device said. Never throws: what does not fit what is here (changes past a text's end, say) is asked
+  /// for whole, and what cannot be read at all is nothing.
   NoteHeard hear(NoteMessage message) {
-    final heard = switch (message) {
-      NoteVersionMessage() => _heardVersion(message),
-      NoteWholeMessage() => _heardWhole(message),
-      NoteAskMessage(:final head) => _asked(head),
-    };
+    NoteHeard heard;
+    try {
+      heard = switch (message) {
+        NoteVersionMessage() => _heardVersion(message),
+        NoteWholeMessage() => _heardWhole(message),
+        NoteAskMessage(:final head) => _asked(head),
+      };
+    } on Error {
+      // A message made by hand rather than read (fromJson checks what it reads): nothing.
+      heard = NoteHeard.nothing;
+    }
     _trim();
     return heard;
   }
 
   NoteHeard _heardVersion(NoteVersionMessage message) {
     final v = message.version;
+    // Made from a version not known here even by name (a merge of one never heard of): what it holds is not known, so
+    // whether it holds what the note here does cannot be told. Kept as far as it is known, and the note asked for
+    // whole, whose names behind it say.
+    final unknownParent = v.parents.any((p) => !_versions.containsKey(p));
     // Heard before: settled against the note as it is now, which may have moved past it, or away from it.
     final had = _versions[v.id];
-    if (had?.text != null) return _arrived(had!);
+    if (had?.text != null) return unknownParent ? const NoteHeard(ask: true) : _arrived(had!);
     String? words;
     if (v.parents.isEmpty) {
       words = v.text;
@@ -220,7 +248,12 @@ class NoteHistory {
       _known(v);
       return const NoteHeard(ask: true);
     }
-    return _arrived(NoteVersion(id: v.id, parents: v.parents, depth: v.depth, at: v.at, text: words));
+    final version = NoteVersion(id: v.id, parents: v.parents, depth: v.depth, at: v.at, text: words);
+    if (unknownParent) {
+      _put(version);
+      return const NoteHeard(ask: true);
+    }
+    return _arrived(version);
   }
 
   NoteHeard _heardWhole(NoteWholeMessage message) {
@@ -228,9 +261,9 @@ class NoteHistory {
       _known(v);
     }
     final had = _versions[message.version.id];
-    if (had?.text != null) return _arrived(had!);
+    if (had?.text != null) return _arrived(had!, theyCannotMerge: message.youMerge);
     final v = message.version;
-    return _arrived(NoteVersion(id: v.id, parents: v.parents, depth: v.depth, at: v.at, text: v.text));
+    return _arrived(NoteVersion(id: v.id, parents: v.parents, depth: v.depth, at: v.at, text: v.text), theyCannotMerge: message.youMerge);
   }
 
   /// Asked for the note whole: answered where there is a note and the one asking does not have this version.
@@ -240,18 +273,20 @@ class NoteHistory {
     return NoteHeard(answer: whole());
   }
 
-  /// The note whole, with the names of the versions behind it.
-  NoteWholeMessage? whole() {
+  /// The note whole, with the names of the versions behind it; [youMerge] asks the device it goes to to merge it.
+  NoteWholeMessage? whole({bool youMerge = false}) {
     final mine = head;
     if (mine == null) return null;
     final behind = _ancestors(mine.id).where((id) => id != mine.id).map((id) => _versions[id]).whereType<NoteVersion>().toList()
       ..sort((x, y) => y.depth.compareTo(x.depth));
-    return NoteWholeMessage(mine, behind.take(namesKept).toList());
+    return NoteWholeMessage(mine, behind.take(namesKept).toList(), youMerge: youMerge);
   }
 
   /// A version with its words, heard: the note's head where it is newer down the same line, merged with the head where
-  /// the two went their own ways, and nothing where the head already holds it.
-  NoteHeard _arrived(NoteVersion v) {
+  /// the two went their own ways, and nothing where the head already holds it. [theyCannotMerge]: it came from a
+  /// device that could not merge it with this one ([NoteWholeMessage.youMerge]), so it is merged here whatever is
+  /// missing.
+  NoteHeard _arrived(NoteVersion v, {bool theyCannotMerge = false}) {
     _put(v);
     final mine = head;
     if (mine?.id == v.id) return NoteHeard.nothing;
@@ -290,6 +325,11 @@ class NoteHistory {
     // the same place, the newer's lines come first and the older's after them.
     final mineNewer = _newer(mine, v);
     final shared = _newestShared(mine.id, v.id)?.text;
+    // The two parted at a version known here, its words not: merged where they are, by the other device, whose merge
+    // holds this one's version and is taken when it comes.
+    if (shared == null && !theyCannotMerge && _ancestors(mine.id).intersection(_ancestors(v.id)).isNotEmpty) {
+      return NoteHeard(answer: whole(youMerge: true));
+    }
     final merged = mergeLines(shared ?? sharedLines(mine.text!, v.text!), mine.text!, v.text!, oursNewer: mineNewer, keepBoth: shared == null);
     final parents = [mine.id, v.id]..sort();
     final merge = NoteVersion(
