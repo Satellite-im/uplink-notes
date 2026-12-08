@@ -10,7 +10,8 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
+
+import 'package:archive/archive.dart' show GZipDecoder;
 
 import 'js/js.dart';
 import 'modes.g.dart';
@@ -28,7 +29,7 @@ Exports _load(String file) {
   JsMode.filesRun++;
   // A file builds its tables as it is run: as many turns as it needs.
   refuel(0x3fffffff);
-  final tree = jsonDecode(utf8.decode(gzip.decode(base64.decode(packed)))) as Map<String, dynamic>;
+  final tree = jsonDecode(utf8.decode(const GZipDecoder().decodeBytes(base64.decode(packed)))) as Map<String, dynamic>;
   return _modules[file] = runModule(tree, _load);
 }
 

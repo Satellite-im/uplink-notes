@@ -15,6 +15,8 @@ dependencies:
   # The app's icons (github.com/Satellite-im/uplink-icons), which draw the editor's under Lucide's names.
   uplink_icons:
     path: ../uplink_icons
+  # gzip in a browser too (lib/src/editor/code/stream/js_mode.dart), where dart:io's is not.
+  archive: ^4.7.1
   # A merge's name, the same on every device that makes it (lib/src/sync/note_history.dart).
   crypto: ^3.0.6
   # A formula drawn (lib/src/editor/maths): KaTeX in Dart, Apache 2.0, as Ghost.md keeps it (its UPSTREAM.md).
@@ -30,3 +32,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+
+flutter:
+  # The heat a mark gives words (lib/src/art/wisp_kit.dart): Ghost.md's shaders/wisp_bend.frag, as it is there.
+  shaders:
+    - shaders/wisp_bend.frag
