@@ -264,7 +264,10 @@ class NoteHistory {
       _head = v.id;
       return NoteHeard(text: v.text);
     }
-    if (_ancestors(mine.id).contains(v.id)) return NoteHeard.nothing;
+    // A version this note was made from: whoever sent it may be behind (a device whose saves went nowhere while it
+    // was away has only now asked), and is answered with the note as it is here. (Heard again from a device that has
+    // moved on, the answer is nothing to it; the app sends one answer for a version only so often.)
+    if (_ancestors(mine.id).contains(v.id)) return NoteHeard(answer: whole());
     // Merges made in another order on another device hold the same saves under other names. Where one side holds
     // every save the other does, it is that side's: and of two that hold the same saves the greater name is kept, so
     // that every device settles on one version without telling the others anything more.

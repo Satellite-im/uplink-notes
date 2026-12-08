@@ -18,3 +18,6 @@ export 'src/editor/view/editor_view.dart' show EditorView;
 export 'src/editor/view/view_mode.dart' show NoteView, noteView;
 export 'src/note/format_bar.dart';
 export 'src/note/note_editor.dart';
+export 'src/page/note_page.dart';
+export 'src/sync/line_merge.dart' show mergeLines, lineChanges, applyLineChanges;
+export 'src/sync/note_history.dart';

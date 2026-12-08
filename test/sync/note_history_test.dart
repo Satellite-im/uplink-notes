@@ -176,6 +176,20 @@ void main() {
       expect(phone.text, mac.text);
     });
 
+    test('saves made while away reach a device that is behind when the two next speak', () {
+      final phone = Device('p'), mac = Device('m');
+      phone.save('a', 1);
+      settle([phone, mac]);
+      // The phone's saves go nowhere: the relay is out of reach.
+      phone.save('a\nb', 2);
+      phone.save('a\nb\nc', 3);
+      phone.outbox.clear();
+      // Back: the phone asks; the Mac, which has nothing newer, answers with what it has, and the phone answers that.
+      phone.outbox.add(jsonEncode(NoteAskMessage(phone.history.head!.id).toJson()));
+      settle([phone, mac]);
+      expect(mac.text, 'a\nb\nc');
+    });
+
     test('two notes begun apart keep every line of both', () {
       final phone = Device('p'), mac = Device('m');
       phone.save('shared\nfrom the phone', 1);
