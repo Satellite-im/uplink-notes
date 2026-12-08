@@ -42,7 +42,14 @@ class WispKit {
   }
 
   static Future<WispKit> _load() async {
-    final bend = await ui.FragmentProgram.fromAsset('shaders/wisp_bend.frag');
+    ui.FragmentProgram bend;
+    try {
+      // Shipped by this package (its pubspec.yaml), so named under it in the app that uses it.
+      bend = await ui.FragmentProgram.fromAsset('packages/uplink_notes/shaders/wisp_bend.frag');
+    } on Exception {
+      // The package's own tests, where it is the app and its asset is named without the package.
+      bend = await ui.FragmentProgram.fromAsset('shaders/wisp_bend.frag');
+    }
     return _kit = WispKit._(bend);
   }
 
