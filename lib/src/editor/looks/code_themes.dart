@@ -145,12 +145,19 @@ class CodeTheme {
   CodeTheme._(this._t, this._values, this.name);
 
   /// The theme the root's `data-code-light` / `data-code-dark` name for the side `t` is on. A name the stylesheet
-  /// has no palette for leaves ink, as a missing attribute does there.
+  /// has no palette for leaves ink.
+  ///
+  /// What differs (Uplink): a root that names none is given [defaultCodeTheme], Ghost.md's own default choice
+  /// (`code: 'pastel'` in its preferences), where the page's stylesheet left ink. Ghost.md's root always names one;
+  /// Uplink's names none, and its notes' code would be monochrome.
   factory CodeTheme.of(Tokens t) {
-    final name = t.attrs[t.isDark ? 'code-dark' : 'code-light'];
+    final name = t.attrs[t.isDark ? 'code-dark' : 'code-light'] ?? defaultCodeTheme;
     final palette = (t.isDark ? _dark : _light)[name] ?? const <String, String>{};
-    return CodeTheme._(t, <String, String>{..._ink, ...palette}, name ?? 'ink');
+    return CodeTheme._(t, <String, String>{..._ink, ...palette}, name);
   }
+
+  /// The code theme for a root that names none: Ghost.md's default, coloured on both sides.
+  static const String defaultCodeTheme = 'pastel';
 
   final Tokens _t;
   final Map<String, String> _values;

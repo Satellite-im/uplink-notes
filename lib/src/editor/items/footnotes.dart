@@ -191,7 +191,7 @@ final ViewPlugin<_Footnotes> _plugin = ViewPlugin.define<_Footnotes>(
         return false;
       }
       if (view is EditorView) {
-        showTextPanel(view, pos, note.text.isNotEmpty ? note.text : 'Nothing written under [^${note.name}] yet.', className: footPanel, label: 'Footnote ${note.name}');
+        showTextPanel(view, pos, note.text.isNotEmpty ? note.text : view.state.phrase(r'Nothing written under [^$] yet.', <Object?>[note.name]), className: footPanel, label: view.state.phrase(r'Footnote $', <Object?>[note.name]));
       }
       return false;
     },

@@ -3,7 +3,13 @@
 ///
 /// The words are the page's own while it is open: it is told every change ([NotePage.onChange]), and words that change
 /// from elsewhere (another device's edit, merged) are handed in through [NotePage.text], put into the editor as the
-/// least change that makes them, so the caret and what is being typed stay where they are.
+/// least change that makes them, so the caret and what is being typed stay where they are. Such words are not a
+/// step of the page's undo: Cmd+Z takes back what was typed here, never another device's edit. A host that hears of
+/// new words between frames hands them in at once ([NotePageState.show]), so a key pressed before the next build is
+/// typed into them and not over them.
+///
+/// The words the page shows or says are English; [NotePage.words] is the host's translation of each, applied as
+/// they are shown, and [notePagePhrases] lists every one that goes through it.
 library;
 
 import 'package:flutter/widgets.dart' hide Decoration;
@@ -20,7 +26,7 @@ import '../note/format_bar.dart';
 import '../note/note_editor.dart';
 
 class NotePage extends StatefulWidget {
-  const NotePage({super.key, required this.text, required this.onChange, this.onOpenLink, this.placeholder = 'Write something.', this.readOnly = false, this.topClear = 0, this.onView});
+  const NotePage({super.key, required this.text, required this.onChange, this.onOpenLink, this.placeholder = 'Write something.', this.readOnly = false, this.topClear = 0, this.onView, this.words});
 
   /// The note's words. Changed from outside while the page is open, the editor is brought to them.
   final String text;
@@ -40,6 +46,11 @@ class NotePage extends StatefulWidget {
   /// The editor's view, once there is one (for a test, or a screen's own controls).
   final ValueChanged<EditorView>? onView;
 
+  /// The host's words for each English phrase the page shows or says ([notePagePhrases]): the Format bar's and the
+  /// editor's own (a formula that could not be drawn, a footnote's panel). English where null; a phrase it does not
+  /// know should be answered as it is. [placeholder] is the host's own and is shown as given.
+  final String Function(String english)? words;
+
   @override
   State<NotePage> createState() => NotePageState();
 }
@@ -52,8 +63,16 @@ class NotePageState extends State<NotePage> {
   /// The view, once the editor has made it.
   EditorView? get view => _view;
 
+  /// The editor's phrases in the host's words ([NotePage.words]), changed in place when those change.
+  final Compartment _phrases = Compartment();
+  late Map<String, String> _said = _phrasesOf(widget.words);
+
+  static Map<String, String> _phrasesOf(String Function(String english)? words) =>
+      words == null ? const <String, String>{} : <String, String>{for (final english in notePagePhrases) english: words(english)};
+
   /// The same each build: another list would be another editor (NoteEditorHost).
   late final List<Extension> _extensions = <Extension>[
+    _phrases.of(EditorState.phrases.of(_said)),
     editorInput(),
     markExtensions(marks),
     itemExtensions(),
@@ -69,10 +88,40 @@ class NotePageState extends State<NotePage> {
     super.didUpdateWidget(oldWidget);
     final view = _view;
     if (view == null) return;
-    final doc = view.state.doc.toString();
-    if (doc == widget.text) return;
-    view.dispatch(TransactionSpec(changes: leastChange(doc, widget.text), userEvent: 'sync'));
+    final said = _phrasesOf(widget.words);
+    if (!_samePhrases(said, _said)) {
+      _said = said;
+      view.dispatch(TransactionSpec(effects: <StateEffect<Object?>>[_phrases.reconfigure(EditorState.phrases.of(said))]));
+    }
+    // Shown already where the host handed them in through [show].
+    show(widget.text);
   }
+
+  static bool _samePhrases(Map<String, String> a, Map<String, String> b) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  /// Puts `text` into the editor now, as the least change from what it holds, and returns: the caret and what is
+  /// being typed stay where they are, and the change is not a step of the undo (another device's edit). For a host
+  /// that hears of new words between frames, so a key pressed before the page builds again is typed into them.
+  /// Nothing where the editor already holds them; nothing before the editor has its view (it opens with
+  /// [NotePage.text], and is brought to it once it has one).
+  void show(String text) {
+    final view = _view;
+    if (view == null) return;
+    final doc = view.state.doc.toString();
+    if (doc == text) return;
+    view.dispatch(_sync(doc, text));
+  }
+
+  /// Words from elsewhere as a transaction: the least change, marked a sync and kept out of the history, which maps
+  /// what was typed here over it.
+  static TransactionSpec _sync(String from, String to) =>
+      TransactionSpec(changes: leastChange(from, to), userEvent: 'sync', annotations: <Annotation<Object?>>[Transaction.addToHistory.of(false)]);
 
   /// The one change that turns [from] into [to]: what lies between the start and the end they have alike.
   static ChangeSpec leastChange(String from, String to) {
@@ -93,7 +142,7 @@ class NotePageState extends State<NotePage> {
     setState(() => _view = view);
     widget.onView?.call(view);
     // Words that changed between the editor being made and its view being told.
-    if (view.state.doc.toString() != widget.text) view.dispatch(TransactionSpec(changes: leastChange(view.state.doc.toString(), widget.text), userEvent: 'sync'));
+    if (view.state.doc.toString() != widget.text) view.dispatch(_sync(view.state.doc.toString(), widget.text));
   }
 
   @override
@@ -135,16 +184,33 @@ class NotePageState extends State<NotePage> {
             ],
           ),
         ),
-        // On a phone, the Format bar just above the keyboard while it is up.
-        if (formatting && keyboardUp && !wide) FormatBar(key: FormatBar.stripKey, view: view, look: FormatBarLook.strip),
+        // On a phone, the Format bar just above the keyboard while it is up. (The bar keys itself for each look.)
+        if (formatting && keyboardUp && !wide) FormatBar(view: view, look: FormatBarLook.strip, words: widget.words),
       ]),
       // On a wide window with no keyboard up, a pill at the page's foot.
       if (formatting && !keyboardUp && wide)
         PositionedDirectional(
           end: t.space(4),
           bottom: media.padding.bottom + t.space(4),
-          child: FormatBar(key: FormatBar.pillKey, view: view, look: FormatBarLook.pill),
+          child: FormatBar(view: view, look: FormatBarLook.pill, words: widget.words),
         ),
     ]);
   }
 }
+
+/// The editor's own English phrases a note's page can show or say, each put through [NotePage.words] (by the
+/// editor's phrases, `EditorState.phrase`): `$` stands for what is filled in (a footnote's name, why a formula
+/// failed) and is to be kept in the translation.
+const List<String> noteEditorPhrases = <String>[
+  'Selection deleted',
+  'Note',
+  'Formula',
+  r'This formula could not be drawn: $',
+  r'Footnote $',
+  r'Nothing written under [^$] yet.',
+  'front matter',
+];
+
+/// Every English phrase that goes through [NotePage.words]: the Format bar's ([formatBarPhrases]) and the editor's
+/// ([noteEditorPhrases]).
+List<String> get notePagePhrases => <String>[...formatBarPhrases, ...noteEditorPhrases];

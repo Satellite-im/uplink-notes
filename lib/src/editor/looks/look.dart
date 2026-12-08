@@ -245,8 +245,11 @@ class LookEnv {
 
   static bool _coding(Tokens t, Map<String, String> attrs) {
     if (_reading(attrs)) return false;
+    // What differs (Uplink): no `data-note-font` on the root is not a coding face. Ghost.md's root always says one
+    // (Maple by default) and its stylesheet gives the face; a root that says none, as Uplink's, draws its notes in
+    // the sans (`--app-note-font` unset), which keeps its tracking and the app's own font features.
     final face = t.attrs['note-font'];
-    return face == null || face == 'maple' || face == 'fira';
+    return face == 'maple' || face == 'fira';
   }
 
   double heading(int level) => headings[level - 1];

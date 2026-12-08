@@ -257,7 +257,7 @@ class _DrawnMathsState extends State<DrawnMaths> {
         child = GestureDetector(
           onLongPressStart: (details) {
             final at = _placeOf(view, details.globalPosition);
-            if (at != null) showTextPanel(view, at, 'This formula could not be drawn: ${formula.failed}', className: mathsPanel, label: 'Formula');
+            if (at != null) showTextPanel(view, at, view.state.phrase(r'This formula could not be drawn: $', <Object?>[formula.failed]), className: mathsPanel, label: view.state.phrase('Formula'));
           },
           child: child,
         );

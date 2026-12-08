@@ -51,7 +51,7 @@ enum FormatBarLook { strip, row, pill }
 const double formatBarHeight = 44;
 
 class FormatBar extends StatefulWidget {
-  const FormatBar({super.key, required this.view, required this.look, this.felt, this.onPicture, this.onAdd, this.onSpeak, this.speakLabel = 'Talk into this note', this.talk});
+  const FormatBar({super.key, required this.view, required this.look, this.felt, this.onPicture, this.onAdd, this.onSpeak, this.speakLabel = 'Talk into this note', this.talk, this.words});
 
   final EditorView view;
   final FormatBarLook look;
@@ -68,6 +68,11 @@ class FormatBar extends StatefulWidget {
 
   /// Claude's Talk ring (lib/claude/claude_dock.dart), standing in the mic's place where it is given: one mic.
   final Widget? talk;
+
+  /// The host's words for each English phrase the bar shows or says (Uplink's translations), applied as it draws;
+  /// English where null. [formatBarPhrases] lists every phrase that is put through it; a phrase it does not know
+  /// should be answered as it is.
+  final String Function(String english)? words;
 
   /// The bar's key for each look, for whoever looks for it.
   static const Key stripKey = ValueKey<String>('format-bar-strip'), rowKey = ValueKey<String>('format-bar-row'), pillKey = ValueKey<String>('format-bar-pill');
@@ -134,6 +139,8 @@ class _FormatBarState extends State<FormatBar> {
         what();
       };
 
+  String _say(String english) => widget.words?.call(english) ?? english;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -142,18 +149,18 @@ class _FormatBarState extends State<FormatBar> {
     final gap = round ? t.space(2) : 0.0;
     final onPicture = widget.onPicture, onAdd = widget.onAdd, onSpeak = widget.onSpeak, talk = widget.talk;
     final tail = <Widget>[
-      if (onPicture != null) _FormatButton(key: FormatBar.pictureKey, icon: Lucide.imagePlus, label: 'Add image', hint: 'A picture in the note', lit: false, round: round, onPress: _tail(onPicture)),
-      if (onAdd != null) _FormatButton(key: FormatBar.addKey, icon: Lucide.plus, label: 'Add to this line', hint: 'A list, a table, a date and more', lit: false, round: round, onPress: _tail(onAdd)),
+      if (onPicture != null) _FormatButton(key: FormatBar.pictureKey, icon: Lucide.imagePlus, label: _say('Add image'), hint: _say('A picture in the note'), lit: false, round: round, onPress: _tail(onPicture)),
+      if (onAdd != null) _FormatButton(key: FormatBar.addKey, icon: Lucide.plus, label: _say('Add to this line'), hint: _say('A list, a table, a date and more'), lit: false, round: round, onPress: _tail(onAdd)),
       // One microphone (GHST-104): Claude's Talk where it is on the page, else the note's own.
       if (talk != null)
         _tailSlot(round, talk, FormatBar.talkKey)
       else if (onSpeak != null)
-        _FormatButton(key: FormatBar.micKey, icon: Lucide.mic, label: widget.speakLabel, hint: 'Say it, and it is written', lit: false, round: round, onPress: _tail(onSpeak)),
+        _FormatButton(key: FormatBar.micKey, icon: Lucide.mic, label: _say(widget.speakLabel), hint: _say('Say it, and it is written'), lit: false, round: round, onPress: _tail(onSpeak)),
     ];
     final buttons = <Widget>[
       for (final (i, tool) in _tools.indexed) ...<Widget>[
         if (i > 0 && gap > 0) SizedBox(width: gap),
-        _FormatButton(key: FormatBar.keyOf(tool), icon: tool.icon, label: tool.label, hint: tool.hint, lit: tool.lit(state), round: round, onPress: () => _press(tool)),
+        _FormatButton(key: FormatBar.keyOf(tool), icon: tool.icon, label: _say(tool.label), hint: _say(tool.hint), lit: tool.lit(state), round: round, onPress: () => _press(tool)),
       ],
       if (tail.isNotEmpty) ...<Widget>[
         // The divider: a hairline the ring's height, a step in from each side, between the six and the tail.
@@ -187,7 +194,7 @@ class _FormatBarState extends State<FormatBar> {
         return Semantics(
           key: FormatBar.pillKey,
           container: true,
-          label: 'Format',
+          label: _say('Format'),
           explicitChildNodes: true,
           child: ClipRRect(
             borderRadius: radius,
@@ -215,7 +222,7 @@ class _FormatBarState extends State<FormatBar> {
     return Semantics(
       key: key,
       container: true,
-      label: 'Format',
+      label: _say('Format'),
       explicitChildNodes: true,
       child: SizedBox(
         height: formatBarHeight,
@@ -322,3 +329,16 @@ class _FormatButton extends StatelessWidget {
     return BandTip(message: hint, child: button);
   }
 }
+
+/// Every English phrase the Format bar puts through [FormatBar.words]: the bar's name, the six's labels and hints
+/// ([formatBarTools]), and the tail's.
+List<String> get formatBarPhrases => <String>[
+  'Format',
+  for (final tool in formatBarTools()) ...<String>[tool.label, tool.hint],
+  'Add image',
+  'A picture in the note',
+  'Add to this line',
+  'A list, a table, a date and more',
+  'Talk into this note',
+  'Say it, and it is written',
+];

@@ -198,7 +198,7 @@ class FrontWidget extends EditorWidget implements ClassedBlockWidget {
               decoration: BoxDecoration(color: t.colorOf('color-mix(in oklch, currentColor 3%, transparent)', current: ink), borderRadius: BorderRadius.circular(t.radius('sm'))),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: t.space(2)),
-                child: Text(keys.isNotEmpty ? keys.join(' · ') : 'front matter', style: style, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, textScaler: TextScaler.noScaling),
+                child: Text(keys.isNotEmpty ? keys.join(' · ') : (view?.state.phrase('front matter') ?? 'front matter'), style: style, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, textScaler: TextScaler.noScaling),
               ),
             ),
           ),

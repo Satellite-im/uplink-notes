@@ -191,6 +191,7 @@ class _NoteEditorHostState extends State<NoteEditorHost> {
   final Compartment _display = Compartment();
   final Compartment _look = Compartment();
   final Compartment _sleep = Compartment();
+  final Compartment _placeholder = Compartment();
   late EditorView _view = _make(widget.spec.value);
 
   EditorView _make(String doc) => EditorView(
@@ -202,8 +203,8 @@ class _NoteEditorHostState extends State<NoteEditorHost> {
             maths: widget.maths,
             more: <Extension>[
               history(),
-              // NoteScreen.tsx: `placeholder="Write something."`.
-              placeholder('Write something.'),
+              // NoteScreen.tsx: `placeholder="Write something."`, the spec's own where it gives one.
+              _placeholder.of(placeholder(_placeholderOf(widget.spec))),
               _display.of(noteView(widget.spec.display)),
               _look.of(noteLookExtensions(widget.spec.look)),
               _sleep.of(syntaxAsleep.of(!widget.spec.shown)),
@@ -218,6 +219,9 @@ class _NoteEditorHostState extends State<NoteEditorHost> {
           ),
         ),
       );
+
+  /// The spec's placeholder; Ghost.md's own words where it gives none.
+  static String _placeholderOf(NoteEditorSpec spec) => spec.placeholder.isEmpty ? 'Write something.' : spec.placeholder;
 
   @override
   void initState() {
@@ -250,6 +254,7 @@ class _NoteEditorHostState extends State<NoteEditorHost> {
     final effects = <StateEffect<Object?>>[
       if (was.display != now.display) _display.reconfigure(noteView(now.display)),
       if (was.look != now.look) _look.reconfigure(noteLookExtensions(now.look)),
+      if (_placeholderOf(was) != _placeholderOf(now)) _placeholder.reconfigure(placeholder(_placeholderOf(now))),
       // Put out of sight before it is handed other words, so that they are not read for nothing.
       if (was.shown && !now.shown) _sleep.reconfigure(syntaxAsleep.of(true)),
     ];

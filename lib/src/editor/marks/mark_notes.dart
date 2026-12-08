@@ -191,7 +191,7 @@ Extension markNotes(Iterable<GlyphFormat> formats) {
           return false;
         }
         // The panel opens; the caret still goes where the finger went, so the words can be edited straight after.
-        if (view is EditorView) showTextPanel(view, note.wordsFrom, note.text, className: markNotePanel, label: 'Note');
+        if (view is EditorView) showTextPanel(view, note.wordsFrom, note.text, className: markNotePanel, label: view.state.phrase('Note'));
         return false;
       },
     ),
