@@ -1,0 +1,40 @@
+# The notes' own tests, on every push and pull request (Matt, 2026-12-12: "I'd like to have CI process run tests on
+# every repo"). pubspec.yaml reads two packages from the folders beside this one (../glacier, ../uplink_icons), as the
+# app keeps them, so both are checked out there from their own repositories' main. The Flutter is the app's.
+# The actions are named by commit, so a tag moved later cannot change what runs here; the comment says which tag.
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: uplink_notes
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          repository: UplinkMessenger/glacier-flutter
+          path: glacier
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          repository: UplinkMessenger/uplink-icons
+          path: uplink_icons
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+      - run: flutter pub get
+        working-directory: uplink_notes
+      - run: flutter test
+        working-directory: uplink_notes
